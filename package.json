@@ -1,0 +1,14 @@
+{
+  "name": "jinyin-cuo-simulator",
+  "version": "1.0.0",
+  "description": "古代金银错工艺模拟全栈应用",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "sql.js": "^1.11.0"
+  }
+}

@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>古代金银错工艺模拟</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#1a1410;color:#e8d5b5;font-family:"Microsoft YaHei","SimSun",serif;overflow-x:hidden}
+.app-header{background:linear-gradient(135deg,#2a1f15,#3d2b1a);padding:18px 30px;border-bottom:2px solid #8b6914;display:flex;align-items:center;justify-content:space-between}
+.app-header h1{font-size:24px;color:#d4a017;letter-spacing:4px;text-shadow:0 0 10px rgba(212,160,23,0.3)}
+.app-header .subtitle{font-size:13px;color:#a08050;margin-top:4px}
+.main-container{display:flex;gap:16px;padding:16px;height:calc(100vh - 80px)}
+.canvas-panel{flex:1;display:flex;flex-direction:column;background:#221a12;border:1px solid #5a4020;border-radius:8px;overflow:hidden}
+.canvas-toolbar{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#2d1f14;border-bottom:1px solid #5a4020}
+.canvas-toolbar button{padding:5px 14px;border:1px solid #8b6914;background:linear-gradient(180deg,#3d2b1a,#2a1f15);color:#d4a017;border-radius:4px;cursor:pointer;font-size:13px;font-family:inherit}
+.canvas-toolbar button:hover{background:linear-gradient(180deg,#4d3b2a,#3a2f25)}
+.canvas-toolbar button.active{background:linear-gradient(180deg,#8b6914,#6b4f10);color:#fff}
+.canvas-toolbar span{color:#a08050;font-size:12px}
+.canvas-wrapper{flex:1;position:relative}
+.canvas-wrapper canvas{position:absolute;top:0;left:0;width:100%;height:100%}
+.control-panel{width:340px;display:flex;flex-direction:column;gap:12px;overflow-y:auto}
+.ctrl-section{background:#221a12;border:1px solid #5a4020;border-radius:8px;padding:14px}
+.ctrl-section h3{color:#d4a017;font-size:14px;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid #3d2b1a}
+.ctrl-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.ctrl-row label{font-size:13px;color:#c0a070}
+.ctrl-row .val{font-size:13px;color:#d4a017;min-width:50px;text-align:right}
+input[type=range]{width:140px;accent-color:#d4a017;height:4px}
+select{background:#2d1f14;color:#e8d5b5;border:1px solid #5a4020;padding:3px 8px;border-radius:4px;font-family:inherit;font-size:13px}
+.metrics-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.metric-card{background:#1a1410;border:1px solid #3d2b1a;border-radius:6px;padding:10px;text-align:center}
+.metric-card .metric-label{font-size:11px;color:#a08050;margin-bottom:4px}
+.metric-card .metric-value{font-size:20px;font-weight:bold}
+.metric-card .metric-value.good{color:#4caf50}
+.metric-card .metric-value.warn{color:#ff9800}
+.metric-card .metric-value.bad{color:#f44336}
+.metric-bar{height:4px;background:#1a1410;border-radius:2px;margin-top:4px}
+.metric-bar-fill{height:100%;border-radius:2px;transition:width 0.3s}
+.btn-primary{width:100%;padding:8px;border:1px solid #8b6914;background:linear-gradient(180deg,#5a4020,#3d2b1a);color:#d4a017;border-radius:4px;cursor:pointer;font-size:14px;font-family:inherit;margin-top:6px}
+.btn-primary:hover{background:linear-gradient(180deg,#6b4f30,#4d3b2a)}
+.saved-list{max-height:200px;overflow-y:auto}
+.saved-item{display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-bottom:1px solid #2d1f14;cursor:pointer;font-size:12px}
+.saved-item:hover{background:#2d1f14}
+.saved-item .si-name{color:#c0a070}
+.saved-item .si-date{color:#806040;font-size:11px}
+.saved-item .si-del{color:#a05030;cursor:pointer;padding:2px 6px}
+.animation-status{padding:6px 10px;background:#1a1410;border-radius:4px;font-size:12px;color:#a08050;text-align:center}
+</style>
+</head>
+<body>
+<div class="app-header">
+  <div>
+    <h1>⛩ 金银错工艺模拟器</h1>
+    <div class="subtitle">古代青铜器镶嵌工艺 —— 刻槽 · 嵌丝 · 磨光</div>
+  </div>
+  <div class="animation-status" id="animStatus">就绪</div>
+</div>
+<div class="main-container">
+  <div class="canvas-panel">
+    <div class="canvas-toolbar">
+      <button id="btnGroove" class="active" onclick="setPhase('groove')">🔨 刻槽</button>
+      <button id="btnInlay" onclick="setPhase('inlay')">✨ 镶嵌</button>
+      <button id="btnPolish" onclick="setPhase('polish')">🪨 磨光</button>
+      <span>|</span>
+      <button onclick="resetAnimation()">↺ 重置</button>
+      <button onclick="toggleAutoPlay()">▶ 自动演示</button>
+      <span id="progressText">进度: 0%</span>
+    </div>
+    <div class="canvas-wrapper">
+      <canvas id="mainCanvas"></canvas>
+    </div>
+  </div>
+  <div class="control-panel">
+    <div class="ctrl-section">
+      <h3>⚙ 刻槽参数</h3>
+      <div class="ctrl-row"><label>刻槽深度</label><input type="range" id="grooveDepth" min="0.5" max="5" step="0.1" value="2.0"><span class="val" id="grooveDepthVal">2.0mm</span></div>
+      <div class="ctrl-row"><label>刻槽宽度</label><input type="range" id="grooveWidth" min="0.5" max="4" step="0.1" value="1.5"><span class="val" id="grooveWidthVal">1.5mm</span></div>
+      <div class="ctrl-row"><label>槽形截面</label><select id="grooveShape"><option value="v">V形</option><option value="u" selected>U形</option><option value="dovetail">燕尾形</option></select></div>
+    </div>
+    <div class="ctrl-section">
+      <h3>✦ 金银丝参数</h3>
+      <div class="ctrl-row"><label>丝径</label><input type="range" id="wireDiameter" min="0.3" max="3.5" step="0.1" value="1.2"><span class="val" id="wireDiameterVal">1.2mm</span></div>
+      <div class="ctrl-row"><label>材质</label><select id="wireMaterial"><option value="gold">金丝</option><option value="silver">银丝</option></select></div>
+    </div>
+    <div class="ctrl-section">
+      <h3>🎨 纹饰</h3>
+      <div class="ctrl-row"><label>纹饰类型</label><select id="patternType"><option value="curve">云纹</option><option value="dragon">蟠螭纹</option><option value="geometric">几何纹</option><option value="taotie">饕餮纹</option></select></div>
+      <div class="ctrl-row"><label>纹饰密度</label><input type="range" id="patternDensity" min="1" max="5" step="1" value="3"><span class="val" id="patternDensityVal">3</span></div>
+    </div>
+    <div class="ctrl-section">
+      <h3>📊 工艺评估</h3>
+      <div class="metrics-grid">
+        <div class="metric-card"><div class="metric-label">镶嵌牢固度</div><div class="metric-value" id="firmnessVal">--</div><div class="metric-bar"><div class="metric-bar-fill" id="firmnessBar" style="width:0;background:#666"></div></div></div>
+        <div class="metric-card"><div class="metric-label">表面平整度</div><div class="metric-value" id="flatnessVal">--</div><div class="metric-bar"><div class="metric-bar-fill" id="flatnessBar" style="width:0;background:#666"></div></div></div>
+        <div class="metric-card"><div class="metric-label">嵌入应力</div><div class="metric-value" id="stressVal">--</div><div class="metric-bar"><div class="metric-bar-fill" id="stressBar" style="width:0;background:#666"></div></div></div>
+        <div class="metric-card"><div class="metric-label">摩擦锁定</div><div class="metric-value" id="frictionVal">--</div><div class="metric-bar"><div class="metric-bar-fill" id="frictionBar" style="width:0;background:#666"></div></div></div>
+      </div>
+      <div style="margin-top:8px;font-size:11px;color:#806040" id="evalAdvice">调整参数后自动评估</div>
+    </div>
+    <div class="ctrl-section">
+      <h3>💾 保存与加载</h3>
+      <input type="text" id="craftName" placeholder="工艺名称" style="width:100%;padding:6px 8px;background:#1a1410;color:#e8d5b5;border:1px solid #3d2b1a;border-radius:4px;margin-bottom:6px;font-family:inherit">
+      <button class="btn-primary" onclick="saveCraft()">保存当前工艺</button>
+      <button class="btn-primary" onclick="loadReferenceCrafts()" style="margin-left:6px">加载古代工艺库</button>
+      <div class="saved-list" id="savedList"></div>
+    </div>
+    <div class="ctrl-section">
+      <h3>📈 槽深-平整度曲线</h3>
+      <div style="background:#0f0804;border:1px solid #3d2b1a;border-radius:4px;padding:8px">
+        <canvas id="flatnessChart" width="300" height="120" style="width:100%;height:120px"></canvas>
+      </div>
+      <div style="margin-top:6px;display:flex;justify-content:space-between;font-size:10px;color:#806040">
+        <span>槽深: <b id="chartCurrentDepth">-</b></span>
+        <span>最佳: <b id="chartOptimalDepth">-</b></span>
+        <span>平整度: <b id="chartCurrentFlatness">-</b></span>
+      </div>
+    </div>
+    <div class="ctrl-section">
+      <h3>🔬 工艺分析</h3>
+      <div id="craftAnalysis" style="font-size:12px;color:#c0a070;line-height:1.8">
+        <div>深径比: <span id="anDepthRatio">-</span></div>
+        <div>丝槽比: <span id="anWireRatio">-</span></div>
+        <div>槽形效率: <span id="anShapeEff">-</span></div>
+        <div>工艺风险: <span id="anRisk">-</span></div>
+        <div>推荐方案: <span id="anRecommend">-</span></div>
+      </div>
+      <button class="btn-primary" style="margin-top:8px;width:100%" onclick="recommendParameters()">一键推荐参数</button>
+    </div>
+  </div>
+</div>
+<script src="craft-framework.js"></script>
+<script>
+const canvas = document.getElementById('mainCanvas');
+const ctx = canvas.getContext('2d');
+
+let W, H;
+function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    W = canvas.width = rect.width * devicePixelRatio;
+    H = canvas.height = rect.height * devicePixelRatio;
+    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+}
+resize();
+window.addEventListener('resize', () => { resize(); generatePattern(); });
+
+const state = {
+    grooveDepth: 2.0,
+    grooveWidth: 1.5,
+    grooveShape: 'u',
+    wireDiameter: 1.2,
+    wireMaterial: 'gold',
+    patternType: 'curve',
+    patternDensity: 3,
+    phase: 'groove',
+    progress: 0,
+    autoPlay: false,
+    groovePaths: [],
+    particles: [],
+    firmness: 0,
+    flatness: 0,
+    stress: 0,
+    friction: 0,
+    baseCracked: false
+};
+
+function getParams() {
+    state.grooveDepth = parseFloat(document.getElementById('grooveDepth').value);
+    state.grooveWidth = parseFloat(document.getElementById('grooveWidth').value);
+    state.grooveShape = document.getElementById('grooveShape').value;
+    state.wireDiameter = parseFloat(document.getElementById('wireDiameter').value);
+    state.wireMaterial = document.getElementById('wireMaterial').value;
+    state.patternType = document.getElementById('patternType').value;
+    state.patternDensity = parseInt(document.getElementById('patternDensity').value);
+}
+
+function updateLabels() {
+    document.getElementById('grooveDepthVal').textContent = state.grooveDepth.toFixed(1) + 'mm';
+    document.getElementById('grooveWidthVal').textContent = state.grooveWidth.toFixed(1) + 'mm';
+    document.getElementById('wireDiameterVal').textContent = state.wireDiameter.toFixed(1) + 'mm';
+    document.getElementById('patternDensityVal').textContent = state.patternDensity;
+}
+
+document.querySelectorAll('input[type=range], select').forEach(el => {
+    el.addEventListener('input', () => { getParams(); updateLabels(); evaluateCraft(); generatePattern(); });
+});
+
+function generatePattern() {
+    const w = W / devicePixelRatio;
+    const h = H / devicePixelRatio;
+    const cx = w / 2, cy = h / 2;
+    const density = state.patternDensity;
+    const paths = [];
+
+    if (state.patternType === 'curve') {
+        for (let i = 0; i < density + 1; i++) {
+            const pts = [];
+            const yOff = (i - density / 2) * 60;
+            for (let t = 0; t <= 1; t += 0.01) {
+                const x = cx - 250 + t * 500;
+                const y = cy + yOff + Math.sin(t * Math.PI * 2 + i) * 30 * Math.cos(t * Math.PI * 1.5);
+                pts.push({ x, y });
+            }
+            paths.push(pts);
+        }
+    } else if (state.patternType === 'dragon') {
+        for (let i = 0; i < density + 1; i++) {
+            const pts = [];
+            const angle_off = (i / (density + 1)) * Math.PI * 2;
+            for (let t = 0; t <= 1; t += 0.005) {
+                const angle = t * Math.PI * 4 + angle_off;
+                const r = 40 + t * 100 + Math.sin(angle * 3) * 20;
+                const x = cx + Math.cos(angle) * r;
+                const y = cy + Math.sin(angle) * r;
+                pts.push({ x, y });
+            }
+            paths.push(pts);
+        }
+    } else if (state.patternType === 'geometric') {
+        const size = 50;
+        const cols = Math.floor(400 / size);
+        const rows = Math.floor(300 / size);
+        for (let r = 0; r < Math.min(rows, density + 1); r++) {
+            for (let c = 0; c < Math.min(cols, density + 1); c++) {
+                const ox = cx - (cols * size) / 2 + c * size + size / 2;
+                const oy = cy - (rows * size) / 2 + r * size + size / 2;
+                const pts = [];
+                const s = size * 0.4;
+                pts.push({ x: ox, y: oy - s });
+                pts.push({ x: ox + s, y: oy });
+                pts.push({ x: ox, y: oy + s });
+                pts.push({ x: ox - s, y: oy });
+                pts.push({ x: ox, y: oy - s });
+                paths.push(pts);
+            }
+        }
+    } else if (state.patternType === 'taotie') {
+        const s = 80 + density * 20;
+        const eyePath1 = [];
+        for (let t = 0; t <= 1; t += 0.02) {
+            const a = t * Math.PI * 2;
+            eyePath1.push({ x: cx - 50 + Math.cos(a) * 30, y: cy - 30 + Math.sin(a) * 15 });
+        }
+        paths.push(eyePath1);
+        const eyePath2 = [];
+        for (let t = 0; t <= 1; t += 0.02) {
+            const a = t * Math.PI * 2;
+            eyePath2.push({ x: cx + 50 + Math.cos(a) * 30, y: cy - 30 + Math.sin(a) * 15 });
+        }
+        paths.push(eyePath2);
+        const hornL = [];
+        for (let t = 0; t <= 1; t += 0.02) {
+            hornL.push({ x: cx - 80 - t * 60, y: cy - 30 - t * 80 + Math.sin(t * 3) * 15 });
+        }
+        paths.push(hornL);
+        const hornR = [];
+        for (let t = 0; t <= 1; t += 0.02) {
+            hornR.push({ x: cx + 80 + t * 60, y: cy - 30 - t * 80 + Math.sin(t * 3) * 15 });
+        }
+        paths.push(hornR);
+        const mouth = [];
+        for (let t = 0; t <= 1; t += 0.02) {
+            mouth.push({ x: cx - 70 + t * 140, y: cy + 40 + Math.sin(t * Math.PI) * 20 });
+        }
+        paths.push(mouth);
+        for (let i = 0; i < density; i++) {
+            const swirl = [];
+            const dir = i % 2 === 0 ? 1 : -1;
+            const ox = i % 2 === 0 ? cx - 120 : cx + 120;
+            for (let t = 0; t <= 1; t += 0.01) {
+                const a = t * Math.PI * 3 * dir;
+                const r = t * 40;
+                swirl.push({ x: ox + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+            }
+            paths.push(swirl);
+        }
+    }
+
+    state.groovePaths = paths;
+}
+
+function evaluateCraft() {
+    const { grooveDepth, grooveWidth, grooveShape, wireDiameter, wireMaterial } = state;
+
+    const craft = new AncientMetalCraft({ grooveDepth, grooveWidth, grooveShape, wireDiameter, wireMaterial });
+    const r = craft.evaluate();
+    state.currentCraft = craft;
+
+    state.firmness = r.firmness;
+    state.flatness = r.flatness;
+    state.stress = r.stress;
+    state.friction = r.friction;
+    state.baseCracked = r.baseCracked;
+
+    updateMetric('firmness', state.firmness);
+    updateMetric('flatness', state.flatness);
+    updateMetric('stress', state.stress);
+    updateMetric('friction', state.friction);
+
+    let advice = '';
+    if (r.baseCracked) {
+        if (r.ratio > 1.6) advice = '💥 严重失效：丝径严重超标，青铜基体已碎裂，工艺完全失败';
+        else advice = '⚠ 严重警告：嵌入应力超限，青铜基体已开裂，镶嵌失效';
+    } else if (r.ratio > 1.3) advice = '⚠ 丝径过大，嵌入应力高，接近基体开裂极限';
+    else if (r.ratio < 0.6) advice = '⚠ 丝径过小，镶嵌不牢固，易脱落';
+    else if (r.depthRatio < 0.5) advice = '⚠ 槽深严重不足，嵌入深度不够，极易脱落';
+    else if (grooveDepth < wireDiameter * 0.8) advice = '⚠ 槽深不足，金银丝凸起，表面不平整';
+    else if (grooveDepth > wireDiameter * 2) advice = '⚠ 槽过深，金银丝陷入，填充不充分';
+    else if (grooveShape === 'dovetail') advice = '✓ 燕尾槽机械锁定最佳，镶嵌最牢固';
+    else if (grooveShape === 'v' && r.ratio > 0.9) advice = '✓ V形槽配合紧密丝径，摩擦锁定良好';
+    else advice = '✓ 参数匹配良好，工艺可行';
+    document.getElementById('evalAdvice').textContent = advice;
+}
+
+function updateMetric(name, value) {
+    const pct = (value * 100).toFixed(1);
+    const el = document.getElementById(name + 'Val');
+    el.textContent = pct + '%';
+    el.className = 'metric-value ' + (value > 0.7 ? 'good' : value > 0.4 ? 'warn' : 'bad');
+    const bar = document.getElementById(name + 'Bar');
+    const color = name === 'stress' ? (value > 0.7 ? '#f44336' : value > 0.4 ? '#ff9800' : '#4caf50')
+                                     : (value > 0.7 ? '#4caf50' : value > 0.4 ? '#ff9800' : '#f44336');
+    bar.style.width = pct + '%';
+    bar.style.background = color;
+}
+
+function setPhase(phase) {
+    state.phase = phase;
+    document.querySelectorAll('.canvas-toolbar button').forEach(b => b.classList.remove('active'));
+    document.getElementById('btn' + phase.charAt(0).toUpperCase() + phase.slice(1)).classList.add('active');
+    if (phase === 'groove') state.progress = 0;
+    else if (phase === 'inlay') state.progress = 0;
+    else if (phase === 'polish') state.progress = 0;
+}
+
+function resetAnimation() {
+    state.progress = 0;
+    state.particles = [];
+    state.autoPlay = false;
+    document.getElementById('animStatus').textContent = '就绪';
+}
+
+function toggleAutoPlay() {
+    state.autoPlay = !state.autoPlay;
+    if (state.autoPlay) {
+        state.phase = 'groove';
+        state.progress = 0;
+        document.getElementById('animStatus').textContent = '自动演示中...';
+    }
+}
+
+function drawBronzeSurface(t) {
+    const w = W / devicePixelRatio;
+    const h = H / devicePixelRatio;
+
+    const grad = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.7);
+    grad.addColorStop(0, '#6b5a3e');
+    grad.addColorStop(0.5, '#4a3c28');
+    grad.addColorStop(1, '#2a2018');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    for (let i = 0; i < 800; i++) {
+        const px = (Math.sin(i * 127.1 + 311.7) * 0.5 + 0.5) * w;
+        const py = (Math.sin(i * 269.5 + 183.3) * 0.5 + 0.5) * h;
+        const size = (Math.sin(i * 419.2) * 0.5 + 0.5) * 2 + 0.5;
+        const alpha = (Math.sin(i * 78.3 + t * 0.5) * 0.5 + 0.5) * 0.15;
+        ctx.fillStyle = `rgba(180,160,120,${alpha})`;
+        ctx.fillRect(px, py, size, size);
+    }
+
+    for (let i = 0; i < 50; i++) {
+        const px = (Math.sin(i * 43.7 + 17.1) * 0.5 + 0.5) * w;
+        const py = (Math.sin(i * 91.3 + 43.9) * 0.5 + 0.5) * h;
+        const r = (Math.sin(i * 157.9) * 0.5 + 0.5) * 40 + 10;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(90,80,55,${0.1 + Math.sin(i + t) * 0.03})`;
+        ctx.fill();
+    }
+
+    ctx.strokeStyle = 'rgba(120,100,60,0.15)';
+    ctx.lineWidth = 0.5;
+    for (let i = 0; i < 30; i++) {
+        ctx.beginPath();
+        const startX = Math.sin(i * 47.3) * w * 0.5 + w * 0.5;
+        const startY = Math.sin(i * 89.7) * h * 0.5 + h * 0.5;
+        ctx.moveTo(startX, startY);
+        for (let j = 1; j <= 5; j++) {
+            ctx.lineTo(
+                startX + Math.sin(i * 13.7 + j * 2.3) * 60,
+                startY + Math.cos(i * 27.1 + j * 1.7) * 40
+            );
+        }
+        ctx.stroke();
+    }
+}
+
+function drawGrooves(progress) {
+    if (state.groovePaths.length === 0) return;
+    const totalPts = state.groovePaths.reduce((s, p) => s + p.length, 0);
+    const drawCount = Math.floor(totalPts * progress);
+
+    const gw = state.grooveWidth * 3;
+    const gd = state.grooveDepth * 3;
+    const depthScale = progress < 0.4 ? (progress / 0.4) : 1;
+
+    ctx.save();
+    let counted = 0;
+    for (const path of state.groovePaths) {
+        const pathDraw = Math.min(path.length, Math.max(0, drawCount - counted));
+        if (pathDraw <= 1) { counted += path.length; continue; }
+
+        ctx.beginPath();
+        ctx.moveTo(path[0].x, path[0].y);
+        for (let i = 1; i < pathDraw; i++) {
+            ctx.lineTo(path[i].x, path[i].y);
+        }
+
+        const outerW = gw;
+        const innerW = gw * depthScale * (state.grooveShape === 'dovetail' ? 0.6 : state.grooveShape === 'v' ? 0.2 : 0.5);
+
+        ctx.strokeStyle = '#1a1208';
+        ctx.lineWidth = outerW;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        if (state.grooveShape === 'v') {
+            ctx.strokeStyle = '#0d0804';
+            ctx.lineWidth = outerW * 0.5 * depthScale;
+            ctx.stroke();
+            ctx.strokeStyle = '#050301';
+            ctx.lineWidth = outerW * 0.2 * depthScale;
+            ctx.stroke();
+        } else if (state.grooveShape === 'dovetail') {
+            ctx.strokeStyle = '#2a1a0e';
+            ctx.lineWidth = outerW * 0.85;
+            ctx.stroke();
+            ctx.strokeStyle = '#1a1208';
+            ctx.lineWidth = outerW * 0.55 * depthScale;
+            ctx.stroke();
+            ctx.strokeStyle = '#0d0804';
+            ctx.lineWidth = outerW * 0.35 * depthScale;
+            ctx.stroke();
+        } else {
+            ctx.strokeStyle = '#0f0a05';
+            ctx.lineWidth = outerW * 0.55;
+            ctx.stroke();
+            ctx.strokeStyle = '#080502';
+            ctx.lineWidth = outerW * 0.3 * depthScale;
+            ctx.stroke();
+        }
+
+        ctx.strokeStyle = 'rgba(160,140,90,0.25)';
+        ctx.lineWidth = gw + 3;
+        ctx.stroke();
+
+        counted += path.length;
+    }
+    ctx.restore();
+
+    if (progress < 1 && progress > 0) {
+        const tipIdx = Math.min(drawCount, totalPts - 1);
+        let acc = 0;
+        for (const path of state.groovePaths) {
+            if (acc + path.length > tipIdx) {
+                const p = path[tipIdx - acc];
+                if (p) {
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, gw * 0.9, 0, Math.PI * 2);
+                    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, gw);
+                    g.addColorStop(0, 'rgba(255,220,120,0.6)');
+                    g.addColorStop(1, 'rgba(255,180,80,0)');
+                    ctx.fillStyle = g;
+                    ctx.fill();
+                    for (let i = 0; i < 5; i++) {
+                        const angle = Math.random() * Math.PI * 2;
+                        const dist = Math.random() * 10 + 3;
+                        state.particles.push({
+                            x: p.x, y: p.y,
+                            vx: Math.cos(angle) * dist,
+                            vy: Math.sin(angle) * dist - 2,
+                            life: 1, color: i % 2 === 0 ? '#c0a060' : '#806040'
+                        });
+                    }
+                }
+                break;
+            }
+            acc += path.length;
+        }
+    }
+}
+
+function drawCracks() {
+    if (!state.baseCracked) return;
+    const ratio = state.wireDiameter / state.grooveWidth;
+    const crackSeverity = ratio > 1.6 ? 1.0 : (ratio - 1.4) / 0.2;
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(60,30,10,${0.4 + crackSeverity * 0.4})`;
+    ctx.lineWidth = 1 + crackSeverity * 2;
+    ctx.lineCap = 'round';
+
+    for (const path of state.groovePaths) {
+        if (path.length < 3) continue;
+        const step = Math.max(3, Math.floor(path.length / (3 + crackSeverity * 5)));
+        for (let i = step; i < path.length - step; i += step) {
+            const p = path[i];
+            const prev = path[i - step];
+            const next = path[Math.min(i + step, path.length - 1)];
+
+            const dx = next.x - prev.x;
+            const dy = next.y - prev.y;
+            const len = Math.sqrt(dx * dx + dy * dy) || 1;
+            const nx = -dy / len;
+            const ny = dx / len;
+
+            const crackCount = 2 + Math.floor(crackSeverity * 3);
+            for (let c = 0; c < crackCount; c++) {
+                const side = Math.random() > 0.5 ? 1 : -1;
+                const startOff = (Math.random() - 0.5) * 10;
+                const crackLen = 15 + Math.random() * 25 * crackSeverity;
+
+                ctx.beginPath();
+                ctx.moveTo(p.x + startOff, p.y);
+                let cx = p.x + startOff;
+                let cy = p.y;
+                const segments = 3 + Math.floor(Math.random() * 3);
+                for (let s = 0; s < segments; s++) {
+                    const segLen = crackLen / segments;
+                    const wobble = (Math.random() - 0.5) * 8;
+                    cx += nx * side * segLen + wobble * nx * side * 0.3;
+                    cy += ny * side * segLen * 0.3 + wobble * 0.2;
+                    ctx.lineTo(cx, cy);
+                }
+                ctx.stroke();
+            }
+        }
+    }
+
+    if (crackSeverity > 0.7) {
+        ctx.fillStyle = `rgba(40,20,5,${crackSeverity * 0.15})`;
+        for (let i = 0; i < 20; i++) {
+            const ri = Math.floor(Math.random() * state.groovePaths.length);
+            const path = state.groovePaths[ri];
+            if (!path || path.length < 2) continue;
+            const pi = Math.floor(Math.random() * path.length);
+            const p = path[pi];
+            const size = 2 + Math.random() * 4;
+            ctx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
+        }
+    }
+
+    ctx.restore();
+}
+
+function drawWires(progress) {
+    if (state.groovePaths.length === 0) return;
+    const totalPts = state.groovePaths.reduce((s, p) => s + p.length, 0);
+    const drawCount = Math.floor(totalPts * progress);
+
+    const wd = state.wireDiameter * 2.5;
+    const isGold = state.wireMaterial === 'gold';
+    const baseColor = isGold ? '#d4a017' : '#c0c0c0';
+    const lightColor = isGold ? '#ffe066' : '#e8e8e8';
+    const darkColor = isGold ? '#8b6914' : '#808080';
+    const ratio = state.wireDiameter / state.grooveWidth;
+
+    if (ratio > 1.0) {
+        const stressIntensity = Math.min(1, (ratio - 1.0) / 0.6);
+        ctx.save();
+        ctx.strokeStyle = `rgba(180,60,30,${0.15 + stressIntensity * 0.25})`;
+        ctx.lineWidth = state.grooveWidth * 3 + 6;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        let counted = 0;
+        for (const path of state.groovePaths) {
+            const pathDraw = Math.min(path.length, Math.max(0, drawCount - counted));
+            if (pathDraw <= 1) { counted += path.length; continue; }
+            ctx.beginPath();
+            ctx.moveTo(path[0].x, path[0].y);
+            for (let i = 1; i < pathDraw; i++) ctx.lineTo(path[i].x, path[i].y);
+            ctx.stroke();
+            counted += path.length;
+        }
+        ctx.restore();
+    }
+
+    let counted = 0;
+    for (const path of state.groovePaths) {
+        const pathDraw = Math.min(path.length, Math.max(0, drawCount - counted));
+        if (pathDraw <= 1) { counted += path.length; continue; }
+
+        ctx.beginPath();
+        ctx.moveTo(path[0].x, path[0].y);
+        for (let i = 1; i < pathDraw; i++) {
+            ctx.lineTo(path[i].x, path[i].y);
+        }
+
+        const squeezeScale = Math.max(1, Math.min(1.15, ratio));
+        const drawWd = wd * squeezeScale;
+
+        ctx.strokeStyle = darkColor;
+        ctx.lineWidth = drawWd + 2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = drawWd;
+        ctx.stroke();
+
+        ctx.strokeStyle = lightColor;
+        ctx.lineWidth = drawWd * 0.35;
+        ctx.stroke();
+
+        if (ratio > 1.2) {
+            ctx.strokeStyle = `rgba(255,255,255,${0.1 + (ratio - 1.2) * 0.4})`;
+            ctx.lineWidth = drawWd * 0.15;
+            ctx.stroke();
+        }
+
+        counted += path.length;
+    }
+
+    if (progress < 1 && progress > 0) {
+        const tipIdx = Math.min(drawCount, totalPts - 1);
+        let acc = 0;
+        for (const path of state.groovePaths) {
+            if (acc + path.length > tipIdx) {
+                const p = path[tipIdx - acc];
+                if (p) {
+                    const hammerWd = wd * 1.1;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, hammerWd * 0.8, 0, Math.PI * 2);
+                    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, hammerWd);
+                    g.addColorStop(0, lightColor);
+                    g.addColorStop(0.5, baseColor);
+                    g.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = g;
+                    ctx.fill();
+                    for (let i = 0; i < 4; i++) {
+                        const angle = Math.random() * Math.PI * 2;
+                        const dist = Math.random() * 6 + 2;
+                        state.particles.push({
+                            x: p.x, y: p.y,
+                            vx: Math.cos(angle) * dist,
+                            vy: Math.sin(angle) * dist - 1,
+                            life: 1, color: lightColor
+                        });
+                    }
+                }
+                break;
+            }
+            acc += path.length;
+        }
+    }
+}
+
+function drawPolish(progress) {
+    if (state.groovePaths.length === 0) return;
+    const isGold = state.wireMaterial === 'gold';
+    const baseColor = isGold ? '#d4a017' : '#c0c0c0';
+
+    let counted = 0;
+    for (const path of state.groovePaths) {
+        if (path.length <= 1) { counted += path.length; continue; }
+
+        ctx.beginPath();
+        ctx.moveTo(path[0].x, path[0].y);
+        for (let i = 1; i < path.length; i++) {
+            ctx.lineTo(path[i].x, path[i].y);
+        }
+
+        const shine = progress * 0.6;
+        const lightColor = isGold ? `rgba(255,224,102,${shine})` : `rgba(232,232,232,${shine})`;
+
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = state.wireDiameter * 2.5;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        ctx.strokeStyle = lightColor;
+        ctx.lineWidth = state.wireDiameter * 1.5;
+        ctx.stroke();
+
+        counted += path.length;
+    }
+
+    if (progress > 0.3) {
+        const intensity = (progress - 0.3) * 0.5;
+        for (const path of state.groovePaths) {
+            if (path.length < 5) continue;
+            const step = Math.max(1, Math.floor(path.length / 8));
+            for (let i = 0; i < path.length; i += step) {
+                const p = path[i];
+                const sparkle = Math.sin(Date.now() * 0.01 + i * 3.7) * 0.5 + 0.5;
+                if (sparkle > 0.7) {
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y - state.wireDiameter, 1.5, 0, Math.PI * 2);
+                    ctx.fillStyle = isGold
+                        ? `rgba(255,240,180,${intensity * sparkle})`
+                        : `rgba(255,255,255,${intensity * sparkle})`;
+                    ctx.fill();
+                }
+            }
+        }
+    }
+}
+
+function updateParticles() {
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.x += p.vx * 0.3;
+        p.y += p.vy * 0.3;
+        p.vy += 0.15;
+        p.life -= 0.04;
+        if (p.life <= 0) {
+            state.particles.splice(i, 1);
+        }
+    }
+}
+
+function drawParticles() {
+    for (const p of state.particles) {
+        ctx.globalAlpha = p.life;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 1.5 * p.life, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+}
+
+function drawCrossSection() {
+    const w = W / devicePixelRatio;
+    const h = H / devicePixelRatio;
+    const csX = w - 180, csY = 20, csW = 160, csH = 140;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(20,15,10,0.85)';
+    ctx.strokeStyle = '#5a4020';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (ctx.roundRect) {
+        ctx.roundRect(csX, csY, csW, csH, 6);
+    } else {
+        ctx.moveTo(csX + 6, csY);
+        ctx.lineTo(csX + csW - 6, csY);
+        ctx.quadraticCurveTo(csX + csW, csY, csX + csW, csY + 6);
+        ctx.lineTo(csX + csW, csY + csH - 6);
+        ctx.quadraticCurveTo(csX + csW, csY + csH, csX + csW - 6, csY + csH);
+        ctx.lineTo(csX + 6, csY + csH);
+        ctx.quadraticCurveTo(csX, csY + csH, csX, csY + csH - 6);
+        ctx.lineTo(csX, csY + 6);
+        ctx.quadraticCurveTo(csX, csY, csX + 6, csY);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#d4a017';
+    ctx.font = '11px "Microsoft YaHei"';
+    ctx.fillText('截面示意', csX + 50, csY + 16);
+
+    const baseY = csY + csH - 25;
+    const bronzeTop = baseY - 30;
+    const gw = state.grooveWidth * 12;
+    const gd = state.grooveDepth * 10;
+    const wd = state.wireDiameter * 10;
+
+    ctx.fillStyle = '#4a3c28';
+    ctx.fillRect(csX + 15, bronzeTop, csW - 30, baseY - bronzeTop + 10);
+
+    ctx.fillStyle = '#1a1208';
+    if (state.grooveShape === 'v') {
+        ctx.beginPath();
+        ctx.moveTo(csX + csW / 2 - gw / 2, bronzeTop);
+        ctx.lineTo(csX + csW / 2, bronzeTop + gd);
+        ctx.lineTo(csX + csW / 2 + gw / 2, bronzeTop);
+        ctx.closePath();
+        ctx.fill();
+    } else if (state.grooveShape === 'u') {
+        ctx.beginPath();
+        ctx.moveTo(csX + csW / 2 - gw / 2, bronzeTop);
+        ctx.lineTo(csX + csW / 2 - gw / 2, bronzeTop + gd - gw / 2);
+        ctx.arc(csX + csW / 2, bronzeTop + gd - gw / 2, gw / 2, Math.PI, 0, false);
+        ctx.lineTo(csX + csW / 2 + gw / 2, bronzeTop);
+        ctx.closePath();
+        ctx.fill();
+    } else {
+        ctx.beginPath();
+        ctx.moveTo(csX + csW / 2 - gw * 0.35, bronzeTop);
+        ctx.lineTo(csX + csW / 2 - gw / 2, bronzeTop + gd);
+        ctx.lineTo(csX + csW / 2 + gw / 2, bronzeTop + gd);
+        ctx.lineTo(csX + csW / 2 + gw * 0.35, bronzeTop);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    if (state.phase === 'inlay' || state.phase === 'polish') {
+        const isGold = state.wireMaterial === 'gold';
+        const wireColor = isGold ? '#d4a017' : '#c0c0c0';
+        const wireY = bronzeTop + gd * 0.3;
+        ctx.beginPath();
+        ctx.arc(csX + csW / 2, wireY, wd / 2, 0, Math.PI * 2);
+        ctx.fillStyle = wireColor;
+        ctx.fill();
+        ctx.strokeStyle = isGold ? '#8b6914' : '#808080';
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+
+        if (state.phase === 'polish' && state.progress > 0.5) {
+            ctx.beginPath();
+            ctx.arc(csX + csW / 2, wireY, wd / 2 + 1, 0, Math.PI * 2);
+            ctx.strokeStyle = isGold ? 'rgba(255,224,102,0.4)' : 'rgba(232,232,232,0.4)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        }
+    }
+
+    ctx.fillStyle = '#a08050';
+    ctx.font = '9px "Microsoft YaHei"';
+    ctx.fillText(`深${state.grooveDepth.toFixed(1)}`, csX + 5, bronzeTop + gd + 12);
+    ctx.fillText(`宽${state.grooveWidth.toFixed(1)}`, csX + csW - 40, bronzeTop - 2);
+    if (state.phase !== 'groove') {
+        ctx.fillText(`⌀${state.wireDiameter.toFixed(1)}`, csX + csW / 2 + wd / 2 + 4, bronzeTop + gd * 0.3 + 3);
+    }
+    ctx.restore();
+}
+
+let lastTime = 0;
+function animate(timestamp) {
+    const dt = (timestamp - lastTime) / 1000;
+    lastTime = timestamp;
+    const t = timestamp / 1000;
+
+    const w = W / devicePixelRatio;
+    const h = H / devicePixelRatio;
+
+    if (state.autoPlay) {
+        state.progress += dt * 0.25;
+        if (state.progress >= 1) {
+            state.progress = 1;
+            if (state.phase === 'groove') {
+                setTimeout(() => { state.phase = 'inlay'; state.progress = 0; setPhaseUI('inlay'); }, 500);
+            } else if (state.phase === 'inlay') {
+                setTimeout(() => { state.phase = 'polish'; state.progress = 0; setPhaseUI('polish'); }, 500);
+            } else {
+                state.autoPlay = false;
+                document.getElementById('animStatus').textContent = '演示完成';
+            }
+        }
+    }
+
+    document.getElementById('progressText').textContent = `进度: ${(state.progress * 100).toFixed(0)}%`;
+
+    ctx.clearRect(0, 0, w, h);
+    drawBronzeSurface(t);
+
+    if (state.phase === 'groove') {
+        drawGrooves(state.progress);
+    } else if (state.phase === 'inlay') {
+        drawGrooves(1);
+        drawWires(state.progress);
+    } else if (state.phase === 'polish') {
+        drawGrooves(1);
+        drawWires(1);
+        drawPolish(state.progress);
+    }
+
+    updateParticles();
+    drawParticles();
+    drawCracks();
+    drawCrossSection();
+
+    requestAnimationFrame(animate);
+}
+
+function setPhaseUI(phase) {
+    document.querySelectorAll('.canvas-toolbar button').forEach(b => b.classList.remove('active'));
+    const map = { groove: 'btnGroove', inlay: 'btnInlay', polish: 'btnPolish' };
+    document.getElementById(map[phase]).classList.add('active');
+}
+
+function saveCraft() {
+    const name = document.getElementById('craftName').value || '未命名工艺';
+    const snapshot = canvas.toDataURL('image/png');
+    const qualityData = JSON.stringify(state.currentCraft ? state.currentCraft.qualityData(name) : {
+        version: '1.0', craft_name: name, metrics: {}, surface_quality: {}, craft_parameters: {}, pass_status: false
+    });
+    const data = {
+        name,
+        groove_depth: state.grooveDepth,
+        groove_width: state.grooveWidth,
+        groove_shape: state.grooveShape,
+        wire_diameter: state.wireDiameter,
+        wire_material: state.wireMaterial,
+        pattern_type: state.patternType,
+        pattern_density: state.patternDensity,
+        firmness: state.firmness,
+        flatness: state.flatness,
+        stress: state.stress,
+        friction: state.friction,
+        quality_data: qualityData,
+        snapshot
+    };
+    fetch('/api/crafts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    }).then(r => r.json()).then(() => loadSavedCrafts()).catch(e => alert('保存失败: ' + e.message));
+}
+
+function loadSavedCrafts() {
+    fetch('/api/crafts').then(r => r.json()).then(list => {
+        const container = document.getElementById('savedList');
+        container.innerHTML = '';
+        list.forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'saved-item';
+            const passBadge = item.firmness > 0.5 && item.flatness > 0.4 ? '✓' : '✗';
+            const passColor = item.firmness > 0.5 && item.flatness > 0.4 ? '#4caf50' : '#f44336';
+            div.innerHTML = `<span class="si-name">${item.name}</span><span class="si-pass" style="color:${passColor}">${passBadge}</span><span class="si-date">${item.created_at ? item.created_at.slice(0,10) : ''}</span><span class="si-del" data-id="${item.id}">✕</span>`;
+            div.querySelector('.si-name').onclick = () => loadCraft(item);
+            div.querySelector('.si-name').ondblclick = (e) => { e.stopPropagation(); showQualityReport(item); };
+            div.querySelector('.si-del').onclick = (e) => { e.stopPropagation(); deleteCraft(item.id); };
+            container.appendChild(div);
+        });
+    }).catch(() => {});
+}
+
+function showQualityReport(item) {
+    const qd = item.quality_data ? JSON.parse(item.quality_data) : null;
+    let report = '';
+    if (qd) {
+        report += '版本: ' + (qd.version || '1.0') + '\n';
+        report += '评估时间: ' + (qd.evaluated_at || item.created_at) + '\n\n';
+        report += '【工艺参数】\n';
+        report += '  牢固度: ' + (item.firmness * 100).toFixed(1) + '%\n';
+        report += '  平整度: ' + (item.flatness * 100).toFixed(1) + '%\n';
+        report += '  嵌入应力: ' + (item.stress * 100).toFixed(1) + '%\n';
+        report += '  摩擦锁定: ' + (item.friction * 100).toFixed(1) + '%\n\n';
+        report += '【表面质量分析】\n';
+        report += '  丝槽比: ' + qd.surface_quality.wire_groove_ratio.toFixed(3) + '\n';
+        report += '  深径比: ' + qd.surface_quality.depth_ratio.toFixed(3) + '\n';
+        report += '  基体状态: ' + (qd.surface_quality.base_cracked ? '已开裂 ⚠' : '完好') + '\n';
+        report += '  粗糙度估计: ' + qd.surface_quality.roughness_estimate.toFixed(3) + '\n\n';
+        report += '【检验结论: ' + (qd.pass_status ? '合格 ✓' : '不合格 ✗') + '】';
+    } else {
+        report += '牢固度: ' + (item.firmness * 100).toFixed(1) + '%\n';
+        report += '平整度: ' + (item.flatness * 100).toFixed(1) + '%\n';
+        report += '应力: ' + (item.stress * 100).toFixed(1) + '%\n';
+        report += '摩擦: ' + (item.friction * 100).toFixed(1) + '%';
+    }
+    alert('【' + item.name + '】质量检测报告\n\n' + report);
+}
+
+function loadCraft(item) {
+    document.getElementById('grooveDepth').value = item.groove_depth;
+    document.getElementById('grooveWidth').value = item.groove_width;
+    document.getElementById('grooveShape').value = item.groove_shape || 'u';
+    document.getElementById('wireDiameter').value = item.wire_diameter;
+    document.getElementById('wireMaterial').value = item.wire_material;
+    document.getElementById('patternType').value = item.pattern_type;
+    document.getElementById('patternDensity').value = item.pattern_density || 3;
+    document.getElementById('craftName').value = item.name;
+    getParams();
+    updateLabels();
+    evaluateCraft();
+    generatePattern();
+}
+
+function deleteCraft(id) {
+    fetch(`/api/crafts/${id}`, { method: 'DELETE' }).then(() => loadSavedCrafts()).catch(() => {});
+}
+
+function drawFlatnessChart() {
+    const chart = document.getElementById('flatnessChart');
+    if (!chart) return;
+    const cctx = chart.getContext('2d');
+    const W = chart.width, H = chart.height;
+
+    cctx.fillStyle = '#0f0804';
+    cctx.fillRect(0, 0, W, H);
+
+    const steps = 50;
+    const minD = 0.3, maxD = 5.0;
+    const points = [];
+    let maxFlat = 0, bestD = minD;
+
+    for (let i = 0; i <= steps; i++) {
+        const d = minD + (maxD - minD) * (i / steps);
+        const r = new AncientMetalCraft({
+            grooveDepth: d, grooveWidth: state.grooveWidth,
+            grooveShape: state.grooveShape, wireDiameter: state.wireDiameter,
+            wireMaterial: state.wireMaterial
+        }).evaluate();
+        points.push({ d, flat: r.flatness, firm: r.firmness, crack: r.baseCracked });
+        if (r.flatness > maxFlat && !r.baseCracked) {
+            maxFlat = r.flatness;
+            bestD = d;
+        }
+    }
+
+    cctx.strokeStyle = '#2d1f14';
+    cctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+        const y = (H / 4) * i;
+        cctx.beginPath();
+        cctx.moveTo(0, y);
+        cctx.lineTo(W, y);
+        cctx.stroke();
+    }
+
+    cctx.beginPath();
+    cctx.strokeStyle = '#4caf50';
+    cctx.lineWidth = 2;
+    for (let i = 0; i < points.length; i++) {
+        const x = (i / points.length) * W;
+        const y = H - points[i].flat * H;
+        if (i === 0) cctx.moveTo(x, y);
+        else cctx.lineTo(x, y);
+    }
+    cctx.stroke();
+
+    cctx.beginPath();
+    cctx.strokeStyle = 'rgba(212,160,23,0.6)';
+    cctx.lineWidth = 1.5;
+    cctx.setLineDash([3, 2]);
+    for (let i = 0; i < points.length; i++) {
+        const x = (i / points.length) * W;
+        const y = H - points[i].firm * H;
+        if (i === 0) cctx.moveTo(x, y);
+        else cctx.lineTo(x, y);
+    }
+    cctx.stroke();
+    cctx.setLineDash([]);
+
+    const curX = Math.max(0, Math.min(W, ((state.grooveDepth - minD) / (maxD - minD)) * W));
+    cctx.strokeStyle = '#ff9800';
+    cctx.lineWidth = 2;
+    cctx.setLineDash([4, 4]);
+    cctx.beginPath();
+    cctx.moveTo(curX, 0);
+    cctx.lineTo(curX, H);
+    cctx.stroke();
+    cctx.setLineDash([]);
+
+    const bestX = ((bestD - minD) / (maxD - minD)) * W;
+    cctx.fillStyle = '#4caf50';
+    cctx.beginPath();
+    cctx.arc(bestX, H - maxFlat * H, 4, 0, Math.PI * 2);
+    cctx.fill();
+
+    const crackPoints = points.filter(p => p.crack);
+    if (crackPoints.length > 0) {
+        cctx.fillStyle = 'rgba(244,67,54,0.2)';
+        const startX = ((crackPoints[0].d - minD) / (maxD - minD)) * W;
+        cctx.fillRect(startX, 0, W - startX, H);
+    }
+
+    cctx.font = '9px "Microsoft YaHei"';
+    cctx.fillStyle = '#806040';
+    cctx.fillText('— 平整度', 4, 12);
+    cctx.fillStyle = '#6b4f10';
+    cctx.fillText('- - 牢固度', 4, 24);
+
+    document.getElementById('chartCurrentDepth').textContent = state.grooveDepth.toFixed(1) + 'mm';
+    document.getElementById('chartOptimalDepth').textContent = bestD.toFixed(1) + 'mm';
+    document.getElementById('chartCurrentFlatness').textContent = (state.flatness * 100).toFixed(1) + '%';
+}
+
+function updateCraftAnalysis() {
+    const ratio = state.wireDiameter / state.grooveWidth;
+    const depthRatio = state.grooveDepth / state.wireDiameter;
+
+    document.getElementById('anDepthRatio').textContent = depthRatio.toFixed(2);
+    document.getElementById('anWireRatio').textContent = ratio.toFixed(2);
+
+    const shapeEff = state.grooveShape === 'dovetail' ? '★★★ 最佳' : state.grooveShape === 'v' ? '★★☆ 良好' : '★☆☆ 一般';
+    document.getElementById('anShapeEff').textContent = shapeEff;
+
+    let risk = '低风险';
+    let riskColor = '#4caf50';
+    if (state.baseCracked) { risk = '极高 - 已开裂'; riskColor = '#f44336'; }
+    else if (ratio > 1.3) { risk = '高 - 接近极限'; riskColor = '#ff9800'; }
+    else if (depthRatio < 0.5) { risk = '中 - 槽深不足'; riskColor = '#ff9800'; }
+    else if (ratio < 0.6) { risk = '低 - 丝径偏细'; riskColor = '#4caf50'; }
+    document.getElementById('anRisk').textContent = risk;
+    document.getElementById('anRisk').style.color = riskColor;
+
+    let rec = '';
+    if (state.baseCracked) rec = '减小丝径或增大槽宽';
+    else if (depthRatio < 0.5) rec = '增加槽深至 ' + (state.wireDiameter * 0.8).toFixed(1) + 'mm 以上';
+    else if (ratio < 0.7) rec = '增加丝径至 ' + (state.grooveWidth * 0.8).toFixed(1) + 'mm';
+    else if (ratio > 1.2) rec = '丝径偏大，建议不超过 ' + (state.grooveWidth * 1.2).toFixed(1) + 'mm';
+    else if (state.grooveShape !== 'dovetail') rec = '建议改用燕尾槽提升牢固度';
+    else rec = '参数最优，无需调整';
+    document.getElementById('anRecommend').textContent = rec;
+}
+
+function recommendParameters() {
+    const wireD = 1.2;
+    const bestDepth = wireD * 1.05;
+    const bestWidth = wireD * 1.1;
+
+    document.getElementById('grooveDepth').value = bestDepth;
+    document.getElementById('grooveWidth').value = bestWidth;
+    document.getElementById('grooveShape').value = 'dovetail';
+    document.getElementById('wireDiameter').value = wireD;
+
+    getParams();
+    updateLabels();
+    evaluateCraft();
+    generatePattern();
+    drawFlatnessChart();
+}
+
+function loadReferenceCrafts() {
+    fetch('/api/reference-crafts').then(r => r.json()).then(list => {
+        if (!list || list.length === 0) return;
+        let count = 0;
+        list.forEach(craft => {
+            fetch('/api/crafts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(craft)
+            }).then(() => { count++; loadSavedCrafts(); });
+        });
+        document.getElementById('animStatus').textContent = '已加载 ' + list.length + ' 件古代工艺参数';
+        setTimeout(() => { document.getElementById('animStatus').textContent = '就绪'; }, 2500);
+    }).catch(e => alert('加载失败: ' + e.message));
+}
+
+getParams();
+updateLabels();
+evaluateCraft();
+generatePattern();
+loadSavedCrafts();
+requestAnimationFrame(animate);
+drawFlatnessChart();
+updateCraftAnalysis();
+
+const origEvaluate = evaluateCraft;
+evaluateCraft = function() {
+    origEvaluate();
+    drawFlatnessChart();
+    updateCraftAnalysis();
+};
+</script>
+</body>
+</html>
